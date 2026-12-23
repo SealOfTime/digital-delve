@@ -1,0 +1,1494 @@
+<!-- Drawing: -->
+<!-- https://github.com/jakubfiala/atrament -->
+<!-- https://github.com/evhan55/ploma -->
+
+<!-- Ideas: -->
+<!-- 1. Top-Down Kingdom builder -->
+<!-- 2. Post-apoc reclaiming (need to eliminate radiation before researching) -->
+<!-- 3. Or radio signal to build there -->
+<!-- 4. Jack exploring the sky-kingdom: only 1 of the suits can sustain beanstalks -->
+
+<html>
+
+<head>
+  <style>
+    html,
+    body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .camera {
+      display: grid;
+      width: 100%;
+      height: 100%;
+      overflow: scroll scroll;
+    }
+
+    .camera>* {
+      grid-area: 1/1;
+    }
+
+    .world {
+      position: relative;
+      display: grid;
+      /* min-width: 100%;
+      min-height: 100%; */
+
+      /* scroll-snap-type: both mandatory; */
+      justify-content: start;
+      align-content: start;
+      gap: 4px;
+    }
+
+    .space {
+      /* scroll-snap-align: start; */
+
+      border: 1px solid black;
+      border-radius: 8px;
+      width: 200px;
+      height: 70px;
+
+      position: relative;
+
+      display: flex;
+      align-items: center;
+      vertical-align: middle;
+      justify-content: center;
+      flex-direction: column;
+    }
+
+    .space.new {
+      background-color: bisque;
+      opacity: 0;
+    }
+
+    .explore .space.new {
+      background-color: bisque;
+      opacity: 0.2;
+      cursor: pointer;
+    }
+
+    .explore .space.new:hover {
+      opacity: 1;
+    }
+
+    .space .card {
+      position: absolute;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      padding: 5px 5px 5px 5px;
+
+      pointer-events: none
+    }
+
+    .trackers {
+      position: absolute;
+      width: 100%;
+      display: flex;
+      justify-content: space-around;
+      flex-wrap: wrap;
+    }
+
+    .tracker {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .phases {
+      width: 200px;
+      position: absolute;
+      display: grid;
+      justify-content: center;
+      align-items: center;
+      justify-items: center;
+      aspect-ratio: 1;
+
+      bottom: -100px;
+      left: 50%;
+      transition: 1s ease-out;
+      transform: rotate(calc(var(--s) * -72deg));
+
+      pointer-events: none;
+    }
+
+
+    .phase {
+      pointer-events: all;
+
+      display: flex;
+      aspect-ratio: 1;
+      width: 128px;
+
+      /* text at 3 o'clock pre rotation */
+      justify-content: flex-end;
+      align-items: center;
+
+      --hov: 0;
+      /* angle of one slice */
+      --ba: 1turn/var(--n);
+      /* slice rotation */
+      --ca: var(--i)*var(--ba) + var(--oa, -90deg);
+      /* half a slice height */
+      --dy: 100%*tan(.5*var(--ba));
+      /* stack them all on top of each other */
+      grid-area: 1/ 1;
+      /* space from circle edge to text */
+      padding: .5em;
+      /* turn square into disc */
+      border-radius: 50%;
+      border: none;
+      /* so hover is only triggered inside slice area */
+      clip-path:
+        polygon(50% 50%,
+          150% calc(50% - var(--dy)),
+          150% calc(50% + var(--dy)));
+      transform-origin: 50% 50%;
+      transform:
+        /* need rotation before translation */
+        rotate(calc(var(--ca)));
+      background: var(--c);
+      transition: .3s;
+      counter-reset: i calc(var(--i) + 1);
+
+      &:hover {
+        /* flip hover flag */
+        --hov: 1
+      }
+    }
+
+    .phase .name {
+      /* position: absolute; */
+      /* reverse parent rotation for upright text */
+      transform-origin: calc(90%) 50%;
+      transform:
+        rotate(calc(90deg)) translate(40%, 0%);
+    }
+
+    .phase.clickable.active {
+      cursor: pointer;
+      box-shadow: 0px 0px 20px 8px var(--c);
+      animation: pulsating-clickable-phase 1s ease-in-out 0s infinite alternate;
+    }
+
+    .fly-to {
+      --rise: calc(var(--target-y) - var(--my-y));
+      --run: calc(var(--target-x) - var(--my-x));
+      --angle: calc(atan2(var(--rise), var(--run)) + 90deg);
+      --distance: calc(hypot(var(--run), var(--rise)));
+      offset-path: ray(calc(var(--angle)));
+      offset-rotate: 0deg;
+      offset-anchor: 50% 50%;
+      opacity: 0;
+      animation:
+        appear 300ms var(--appear-delay, 0s) forwards,
+        fly-towards 1s var(--delay, 0s),
+        disappear 0s calc(var(--delay, 0s) + 1s) forwards;
+    }
+
+    .particle {
+      position: absolute;
+      left: var(--my-x);
+      top: var(--my-y);
+    }
+
+    @keyframes fly-towards {
+      to {
+        offset-distance: calc(var(--distance)*1px);
+      }
+    }
+
+    @keyframes appear {
+      to {
+        opacity: 1
+      }
+    }
+
+    @keyframes disappear {
+      to {
+        opacity: 0
+      }
+    }
+
+    @keyframes pulsating-clickable-phase {
+      to {
+        scale: 110%
+      }
+    }
+
+    @keyframes rotating-circle {
+      0% {}
+
+      20% {
+        transform: rotate(-72deg);
+      }
+
+      40% {
+        transform: rotate(-144deg);
+      }
+
+      60% {
+        transform: rotate(-216deg);
+      }
+
+      80% {
+        transform: rotate(-288deg);
+      }
+
+      to {
+        transform: rotate(-360deg);
+      }
+    }
+
+    #trade-dialog {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+
+      .trade-dialog-field {
+        display: flex;
+        flex-direction: column;
+      }
+
+      button[command=close] {
+        position: absolute;
+        top: 0px;
+        right: 0px;
+      }
+
+      .trade-direction {
+        &:after {
+          display: inline-block;
+          content: "➡️";
+        }
+
+        &:checked:after {
+          transform: scaleX(-1);
+        }
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="camera">
+    <div class="trackers">
+    </div>
+
+    <div class="world explore">
+    </div>
+
+    <div class="phases" style="--n: 5; --s: 0">
+    </div>
+  </div>
+
+  <dialog id="trade-dialog">
+    <button commandfor="trade-dialog" command="close">✖️</button>
+    <div class="trade-dialog-field">
+      <label for="resources-field">♥️:</label>
+      <input id="resources-field" type="number" min="0" max="20" />
+    </div>
+    <input class="trade-direction" type="checkbox" />
+    <div class="trade-dialog-field">
+      <label for="funding-field">♦️:</label>
+      <input id="funding-field" type="number" min="0" max="20" />
+    </div>
+
+  </dialog>
+
+  <template id="space-tmpl">
+    <div class="space">
+      <div class="card">
+        <div class="suit"></div>
+        <div class="rank"></div>
+      </div>
+      <div class="title"></div>
+      <div class="subtitle"></div>
+    </div>
+  </template>
+
+  <template id="tracker-tmpl">
+    <div class="tracker">
+      <div class="icon"></div>
+      <div class="value"></div>
+    </div>
+  </template>
+
+  <template id="particle-tmpl">
+    <div class="particle">
+      <div class="particle-content"></div>
+    </div>
+  </template>
+
+  <script type="application/javascript">
+    // @ts-check
+
+    /**
+     * @template {any} T
+     * @param {T} item
+     */
+    function NonNull(item) {
+      if (item === null || item === undefined) throw 'null or undefined'
+      return item
+    }
+  </script>
+
+  <script type="application/javascript">
+    const planets = /** @type {const}*/([
+      {
+        title: "Barren Rock",
+        subtitle: "This planet has had its atmosphere ripped away by solar winds, leaving it exposed to the cold vacuum of space.",
+        rules: [
+          {
+            "title": "Any rooms open to the surface experience Decompression (add link)",
+          },
+        ]
+      },
+      {
+        title: "Extreme Climate",
+        subtitle: "An ice ball, desert world, or worse, this planet is more than just inhospitable, it’s deadly.",
+        rules: [
+          {
+            "title": "Habitat rooms cost double",
+          },
+        ]
+      },
+      {
+        title: "Inhabited",
+        subtitle: "This planet is covered in alien life, from lush forests to floating mountains, simple insects to alpha predators.",
+        rules: [
+          {
+            "title": "Whenever you explore a Surface grid space, roll 1D4: on a 1, a hostile 10 STR Creature attacks. On a 4, you find some useful Resources (gain 5♥).",
+          },
+        ]
+      },
+      {
+        title: "Goldilocks",
+        subtitle: "This planet has everything we need to survive on the surface.",
+        rules: [
+          {
+            "title": "You no longer need Habitat rooms to build on the surface.",
+          },
+        ]
+      },
+    ]);
+
+    /** @typedef {typeof suits[number]} Suit*/
+    const suits = /** @type {const} */ ([
+      "♥️",
+      "♦️",
+      "♣️",
+      "♠️"
+    ]);
+
+    /** @typedef {typeof ranks[number]} Rank*/
+    const ranks = /** @type {const} */ ([
+      "A",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "J",
+      "Q",
+      "K",
+    ]);
+
+    class Card {
+      suit;
+      rank;
+
+      /** 
+       * @param suit {Suit} 
+       * @param rank {Rank} 
+       **/
+      constructor(suit, rank) {
+        this.suit = suit;
+        this.rank = rank;
+      }
+    }
+
+    /**
+     * @template T
+     * @param arr {readonly T[]} 
+     **/
+    const pickArr = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const pickCard = () => ({ suit: pickArr(suits), rank: pickArr(ranks) });
+    const rollD4 = () => 1 + Math.floor(Math.random() * 4);
+    const rollD2 = () => 1 + Math.floor(Math.random() * 2);
+
+    const resources = "resources";
+    const funding = "funding";
+    const power = "power";
+    const food = "food";
+
+    const phases = /** @type {const} */ ([
+      {
+        key: "explore",
+        name: "Explore",
+        color: "#f8961e"
+      },
+      {
+        key: "combat",
+        name: "Combat",
+        color: "#f94144"
+      },
+      {
+        key: "trade",
+        name: "Trade",
+        color: "#f9e84f",
+        clickable: true,
+        attrs: {
+          commandfor: "trade-dialog",
+          command: "show-modal",
+        },
+        /** @param {any} game*/
+        onClick({ game }) {
+          const dialog = /** @type {HTMLDialogElement} */(document.querySelector("#trade-dialog"))
+          dialog.showModal();
+        },
+      },
+      {
+        key: "build",
+        name: "Build",
+        color: "#eeebda",
+      },
+      {
+        key: "recruit",
+        name: "Recruit",
+        color: "#4b8bde",
+      },
+    ]);
+
+    const trackers = /**@type {const}*/([
+      {
+        kind: resources,
+        title: "Resources",
+        icon: "♥️",
+        tooltip: "Used to build rooms and security systems.",
+        startValue: 20,
+      },
+      {
+        kind: funding,
+        title: "Funding",
+        icon: "♦️",
+        tooltip: "Used to recruit units, launch Expeditions and construct barriers.",
+        startValue: 20,
+      },
+      {
+        kind: power,
+        title: "Power",
+        icon: "⚡",
+        tooltip: "Makes the various rooms of your colony work. If your power drops to 0, your lowest rooms shut down until you gain more power.",
+        startValue: 0,
+      },
+      {
+        kind: food,
+        title: "Food",
+        icon: "🥔",
+        tooltip: "Determines your maximum number of units. f your Food drops below your total number of units, you must eliminate units until you have an equal number of units and Food.",
+        startValue: 0,
+      },
+    ]);
+
+    /** @typedef {{
+     *  interpret: function(any,any,Card): void
+     * }} Interpreter*/
+    /** @typedef {Record<Rank, number> & Interpreter} ExplorationSuitValue*/
+    /** @typedef {Record<Rank, Interpreter> & Interpreter} ExplorationSuitEffect*/
+    /** @typedef {ExplorationSuitValue | ExplorationSuitEffect} ExplorationSuit*/
+
+    /** @type { Record<"♥️"|"♦️", ExplorationSuitValue> 
+     * & Record<"♣️"|"♠️", ExplorationSuitEffect> 
+     * & Interpreter
+     * } */
+    const exploration = /** @type {const} */({
+      interpret: function (game, space, card) {
+        this[card.suit].interpret(game, space, card)
+      },
+      "♥️": {
+        interpret: function (game, space, card) {
+          game.track({
+            kind: resources,
+            amount: this[card.rank],
+            from: space,
+          });
+        },
+        "A": 1,
+        "2": 2,
+        "3": 3,
+        "4": 4,
+        "5": 5,
+        "6": 6,
+        "7": 7,
+        "8": 8,
+        "9": 9,
+        "10": 10,
+        "J": 11,
+        "Q": 12,
+        "K": 13
+      },
+      "♦️": {
+        interpret: function (game, space, card) {
+          game.track({
+            kind: funding,
+            amount: this[card.rank],
+            from: space,
+          });
+        },
+        "A": 1,
+        "2": 2,
+        "3": 3,
+        "4": 4,
+        "5": 5,
+        "6": 6,
+        "7": 7,
+        "8": 8,
+        "9": 9,
+        "10": 10,
+        "J": 11,
+        "Q": 12,
+        "K": 13
+      },
+      "♣️": {
+        interpret: function (game, space, card) {
+          this[card.rank].interpret(game, space, card)
+        },
+        "A": {
+          interpret: function (game, space, card) {
+            alert("Surface event")
+          },
+        },
+        "2": {
+          interpret: function (game, { depth, col }, card) {
+            if (depth > 0) {
+              // a sudden shift in the stone causes a breach to the surface, damaging any rooms above
+              // on a barren planet decompress
+            } else {
+              // wreckage -> random ♦️
+            }
+          },
+        },
+        "3": {
+          interpret: function (game, { depth, col }, card) {
+            alert("A chamber full of eggs.")
+            switch (rollD2()) {
+              case 1:
+                // game.grid.spawn(space, 80, "Mother");
+                alert("Mother is there 80STR")
+                break;
+
+              case 2:
+                // let spawnPoint = game.grid.findNearest(space, "Medbay");
+                // if (!spawnPoint) {
+                //   spawnPoint = game.grid.findNearest(space, "Non-Mechanical");
+                // }
+
+                // game.grid.spawn(spawnPoint, 40, "Parasite");
+                alert("Parasite in nearest Medbay or Non-Mechanical")
+                break;
+            }
+          },
+        },
+        "4": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // A waste dump, crawling with mutated creatures (20 STR, Ranged). 
+          // Liquid. Resolve the liquid result first, then begin combat. 
+          // Space needs to be drained before it can be passed.
+        },
+        "5": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // Spores. Your workers got infected and have turned into horrible creatures
+          // (20 STR). 
+          // They spawn at the nearest Medbay or Airlock if no Medbay has been built. 
+          // If neither of those have been built it spawns at the nearest non-Mechanical Unit Room.
+        },
+        "6": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // Eruption. 
+          // Lava from the planet’s core floods from this grid and all other Eruption grids. 
+          // Liquid.
+        },
+        "7": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // Worms. 
+          // Strange hole-dwelling creatures that wait in ambush for our units to approach before shooting out and biting chunks off them. 
+          // This grid space is filled with their holes, 
+          // non-Mechanical units and enemies that pass through take 40 STR damage.
+          // Can only trigger once per combat.
+        },
+        "8": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // Unstable ground. 
+          // This grid space won’t support a room of any kind, 
+          // but units can still pass through it. 
+          // If a Terror enters this grid, the floor collapses.
+        },
+        "9": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // Extreme river, liquid nitrogen or boiling mercury. 
+          // Liquid. Gas. All affected rooms are damaged and non-Mechanical units are defeated. 
+          // Draw to the nearest map edge.
+        },
+        "10": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // Some kind of laser has cut a thin tunnel into the planet. A remnant from an
+          // ancient battle, or other miners? 
+          // Draw to the bottom of the page.
+        },
+        "J": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // A cavern or clearing filled with flora and fauna. 
+          // 4 grid spaces in size. 
+          // Roll 1D2. 
+          // On a 1, the fauna (50 STR) is hostile. 
+          // On a 2, it is not hostile.
+        },
+        "Q": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // A large creature (60 STR) has made its remarkable habitat here. 
+          // 2 grid spaces. 
+          // The creature will not leave its habitat.
+        },
+        "K": {
+          interpret: function (game, { depth, col }, card) {
+          },
+          // A strange localised anomaly. 
+          // Draw a card and consult the Anomalies table.
+        }
+      },
+      // TODO: Implement
+      /** @type {ExplorationSuitEffect | any} */
+      "♠️": {
+        //@ts-ignore
+        interpret: function (game, space, card) {
+          if (space.depth <= 1) {
+            alert("Not deep enough for remnants");
+          }
+
+          // @ts-ignore
+          this[card.rank].interpret(game, space, card);
+        },
+      },
+    });
+  </script>
+
+  <script type="application/javascript">
+    const spaceTmpl = /** @type {HTMLTemplateElement}*/(document.querySelector("#space-tmpl"));
+    const trackerTmpl = /** @type {HTMLTemplateElement}*/(document.querySelector("#tracker-tmpl"));
+
+    const cam = /** @type {HTMLDivElement & {maintainScroll(fn: ()=>void):void}}*/(NonNull(document.querySelector(".camera")));
+    cam.addEventListener("scroll", () => {
+      cam.style.setProperty("--screen-x", cam.scrollLeft.toString());
+      cam.style.setProperty("--screen-y", cam.scrollTop.toString());
+    });
+    cam.maintainScroll = function (/** @type {()=>void}*/ fn) {
+      let hscroll = this.scrollLeft;
+      let vscroll = this.scrollTop;
+      fn();
+      this.scrollLeft = hscroll;
+      this.scrollTop = vscroll;
+    }
+
+    /** @type {HTMLElement} */
+    const world = NonNull(document.querySelector(".world"));
+    /** @type {HTMLElement} */
+    const trackersNode = NonNull(document.querySelector(".trackers"));
+    /** @type {HTMLElement} */
+    const phasesNode = NonNull(document.querySelector(".phases"));
+
+    // padCols - additional columns for buttons and etc.
+    const padCols = 1;
+    // padRows - additional rows for buttons and etc.
+    const padRows = 1;
+
+    const stateUnexplored = 'unexplored';
+    const stateExplored = 'explored';
+    const stateOperational = 'operational';
+
+    class Particle {
+      #node;
+      #content;
+      /** @type {()=>void=} */
+      #onAppear;
+      /** @type {()=>void=} */
+      #onFlyTo;
+      /** @type {()=>void=} */
+      #onDisappear;
+
+      /** @type {Array<Particle>} */
+      static #pool = [];
+
+      /** @param {ParticleParams} params */
+      static spawn(params) {
+        let p = Particle.#pool.pop();
+        if (p === undefined) {
+          p = new Particle();
+        }
+
+        p.#reset(params);
+      }
+
+      static #particleTmpl = /** @type {HTMLTemplateElement} */ (NonNull(
+        document.getElementById("particle-tmpl"),
+      ));
+
+      constructor() {
+        const particleFrag = document.importNode(Particle.#particleTmpl.content, true);
+        this.#node = /** @type {HTMLElement} */(NonNull(
+          particleFrag.querySelector(".particle"),
+        ));
+        this.#content = /** @type {HTMLElement} */(NonNull(
+          this.#node.querySelector(".particle-content"),
+        ));
+        this.#content.addEventListener("animationend",
+          /** @param {AnimationEvent} e */
+          ({ animationName: a }) => {
+            if (a === "appear" && this.#onAppear) this.#onAppear();
+            if (a === "fly-towards" && this.#onFlyTo) this.#onFlyTo()
+            if (a === "disappear") {
+              if (this.#onDisappear) this.#onDisappear();
+              Particle.#pool.push(this);
+            }
+          },
+        );
+      }
+
+      /** @typedef {{delay: string?}} ParticleAppear */
+      /** @typedef {{x: string, y: string, delay: string?}} ParticleFlyTo */
+      /** @typedef {{
+       *    root: Element,
+       *    worldX: number, 
+       *    worldY: number,
+       *    content: string,
+       *    appear?: ParticleAppear,
+       *    flyTo?: ParticleFlyTo,
+       * }} ParticleParams */
+      /** @param {ParticleParams} params */
+      #reset({ root, worldX, worldY, content, appear, flyTo }) {
+        this.live = true;
+
+        this.#content.classList.remove("fly-to");
+
+        this.#node.style.setProperty("--my-x", worldX.toString());
+        this.#node.style.setProperty("--my-y", worldY.toString());
+
+        this.#content.textContent = content;
+        if (appear && appear.delay)
+          this.#content.style.setProperty("--appear-delay", appear.delay);
+
+        if (flyTo) {
+          this.#content.style.setProperty("--target-x", `calc(var(${flyTo.x}) + var(--screen-x, 0))`);
+          this.#content.style.setProperty("--target-y", `calc(var(${flyTo.y}) + var(--screen-y, 0))`);
+          if (flyTo.delay)
+            this.#content.style.setProperty("--delay", flyTo.delay);
+        }
+
+        // void(this.#content.offsetHeight);
+        this.#content.classList.add("fly-to");
+        root.appendChild(this.#node);
+      }
+    }
+
+    class Space {
+      #depth
+      #col
+      #title;
+      #subtitle;
+      #state;
+
+      /** @type {Game=} */
+      #game;
+
+      #onClick;
+
+      /** @typedef {{title: string, subtitle: string} & any} SpaceSave */
+      /** @typedef {{col: bigint, depth: bigint}} SpaceLocation */
+
+      /** @typedef {{
+       *  depth: number,
+       *  col: number,
+       *  state: string,
+       * }} SpaceEvent */
+
+      /** @typedef {{
+       * title?: string, 
+       * subtitle?: string, 
+       * onClick?: (e: SpaceEvent)=>void
+       * }} SpaceProps*/
+
+      /** 
+       * @param {number} col
+       * @param {number} depth
+       * @param {string} state
+       * @param {SpaceProps} props
+      */
+      constructor(
+        col, depth,
+        state,
+        {
+          title,
+          subtitle,
+          onClick,
+        },
+      ) {
+        this.#depth = depth;
+        this.#col = col;
+        this.#state = state;
+        this.#onClick = onClick;
+        if (this.#state === stateUnexplored) {
+          this.#title = "Explore"
+          return;
+        }
+
+        this.#title = title;
+        this.#subtitle = subtitle;
+      }
+
+      canExplore() {
+        return this.#state === stateUnexplored
+      }
+
+      /** @param {{
+       *  card: Card,
+       *  title: string,
+       *  subtitle: string,
+       * }} ExplorationResult */
+      explore({ card, title, subtitle }) {
+        if (!this.canExplore()) {
+          alert("WTF exploring a cell that can't be explored")
+        }
+
+        this.#state = stateExplored;
+
+        this.#suitNode.textContent = card.suit;
+        this.#rankNode.textContent = card.rank;
+
+        this.#title = title;
+        this.#titleNode.textContent = this.#title;
+
+        this.#subtitle = subtitle;
+        this.#subtitleNode.textContent = this.#subtitle;
+
+        this.#node.classList.remove("new");
+      }
+
+      /** @param {any} building*/
+      build(building) {
+
+      }
+
+      drain() {
+
+      }
+
+      fix() {
+
+      }
+
+      /** @type {HTMLElement} */
+      // @ts-expect-error: assigned in attach()
+      #node;
+      /** @type {HTMLElement} */
+      // @ts-expect-error: assigned in attach()
+      #suitNode;
+      /** @type {HTMLElement} */
+      // @ts-expect-error: assigned in attach()
+      #rankNode;
+      /** @type {HTMLElement} */
+      // @ts-expect-error: assigned in attach()
+      #titleNode;
+      /** @type {HTMLElement} */
+      // @ts-expect-error: assigned in attach()
+      #subtitleNode;
+
+      /**
+       * @param {HTMLElement} root
+      */
+      attach(root) {
+        const nc = document.importNode(spaceTmpl.content, true);
+        const space = /** @type {HTMLElement}*/(NonNull(nc.querySelector(".space")));
+        space.style.gridArea = `r${this.#depth} / c${this.#col}`;
+
+        space.addEventListener("click", () => {
+          if (this.#onClick)
+            this.#onClick({ depth: this.#depth, col: this.#col, state: this.#state })
+        })
+
+        this.#titleNode = NonNull(space.querySelector(".title"));
+        if (this.#title)
+          this.#titleNode.textContent = this.#title;
+        this.#subtitleNode = NonNull(space.querySelector(".subtitle"));
+        if (this.#subtitle)
+          this.#subtitleNode.textContent = this.#subtitle;
+
+        this.#suitNode = NonNull(space.querySelector(".suit"));
+        this.#rankNode = NonNull(space.querySelector(".rank"));
+
+        if (this.#state === stateUnexplored) {
+          space.classList.add("new")
+        }
+
+        this.#node = space;
+        root.appendChild(nc);
+      }
+
+      getScreenRect() {
+        return this.#node.getBoundingClientRect();
+      }
+    }
+
+    class Phases {
+      /** @type {HTMLElement} */
+      // @ts-expect-error: assigned in attach()
+      #subtitleNode;
+      /** @type {HTMLElement} */
+      // @ts-expect-error: assigned in attach()
+      #phasesNode;
+      /** @type {Record<string, HTMLElement>} */
+      // @ts-expect-error: assigned in attach()
+      #phaseNodeByKey;
+      /** @type {string} */
+      #selectedKey;
+      #phases;
+
+      get phase() {
+        return this.#selectedKey
+      }
+
+      /** @param {{phases: typeof phases}} params */
+      constructor({ phases }) {
+        this.#phases = phases;
+        this.#selectedKey = phases[0].key;
+      }
+
+      /** @param {{root: HTMLElement}} params */
+      attach({ root }) {
+        this.#phasesNode = root;
+
+        console.log("FFF")
+        this.#phasesNode.style.setProperty(
+          "--n",
+          this.#phases.length.toString(),
+        );
+        console.log(this.#phasesNode);
+
+        this.#phasesNode.innerHTML = this.#phases.
+          // slice(0, 1).
+          map(
+            (
+              /** @type {{
+               *  key: string
+               *  clickable?: boolean,
+               *  color: string,
+               *  name: string,
+               *  attrs?: Record<string, string> 
+               * }}*/ { key, clickable, color, name, attrs },
+              i,
+            ) => `
+              <button
+                id="${key}" 
+                class="phase ${clickable && "clickable"}" 
+                style="--i: ${i}; --c: ${color};"
+                ${!attrs ? "" :
+                Object.keys(attrs).map(k => `${k}=${attrs[k]}`).join("\n")
+              }
+              >
+                  <div class="name">${name}</div>
+              </button>
+            `,
+          ).
+          join("\n");
+        this.#phaseNodeByKey = this.#phases.
+          reduce(
+            (res, { key }) => {
+              res[key] = /** @type {HTMLElement}*/(NonNull(document.getElementById(key)));
+              return res;
+            },
+            /** @type {Record<string, HTMLElement>} */({}),
+          )
+        this.#phaseNodeByKey[this.#selectedKey].classList.add("active")
+      }
+
+      /** @type {AbortController=} */
+      #phaseTransitionAbort;
+
+      /** @param {string} phaseKey */
+      setPhase(phaseKey) {
+        const phase = this.#phases.findIndex(p => p.key === phaseKey);
+        if (!phase) {
+          return false;
+        }
+
+        if (this.#phaseTransitionAbort !== undefined) {
+          this.#phaseTransitionAbort.abort();
+          this.#phaseTransitionAbort = undefined;
+        }
+        this.#phaseTransitionAbort = new AbortController();
+
+        this.#phaseNodeByKey[this.#selectedKey].classList.remove("active")
+        this.#selectedKey = phaseKey;
+        this.#phasesNode.style.setProperty("--s", phase.toString());
+
+        this.#phasesNode.addEventListener("transitionend", () => {
+          this.#phaseNodeByKey[this.#selectedKey].classList.add("active")
+        }, { once: true, signal: this.#phaseTransitionAbort.signal, })
+
+        return true;
+      }
+    }
+
+    class Grid {
+      #minCol;
+      #maxCol;
+      #minDepth;
+      #maxDepth;
+      /** @type {Record<number, Record<number, Space>>}*/
+      #grid;
+      #onSpaceClick;
+
+      get #rows() { return this.#maxDepth - this.#minDepth + 1 + padRows * 2; }
+      get #cols() { return this.#maxCol - this.#minCol + 1 + padCols * 2; }
+
+      #syncWorld() {
+        let sh = world.scrollLeft;
+        let sv = world.scrollTop;
+
+        world.style.gridTemplateColumns = [...Array(this.#cols).keys()].
+          map(c => this.#minCol + c - padCols).
+          map(c => `[c${c}] 200px`).
+          join(" ");
+        world.style.gridTemplateRows = [...Array(this.#rows).keys()].
+          map(r => this.#minDepth + r - padRows).
+          map(r => `[r${r}] 70px`).
+          join(" ");
+
+        world.scrollLeft = sh;
+        world.scrollTop = sv;
+      }
+
+
+      /** @typedef {Record<string, Record<string, SpaceSave>>} GridSave */
+
+      /** @param {{
+       *   spaces: GridSave,
+       *   onSpaceClick: (e: SpaceEvent)=>void,
+       * }} params */
+      constructor({
+        spaces,
+        onSpaceClick,
+      }) {
+        this.#onSpaceClick = onSpaceClick;
+
+        ({
+          minCol: this.#minCol, maxCol: this.#maxCol,
+          minDepth: this.#minDepth, maxDepth: this.#maxDepth,
+        } = Grid.#calcBoundaries(spaces));
+        this.#syncWorld();
+
+        const createUnexplored = ({ depth, col }) => {
+          if (spaces[depth] !== undefined && spaces[depth][col] !== undefined) return false;
+
+          const space = this.#addUnexploredUnattached({ depth, col });
+          if (!space) return false;
+
+          return space
+        }
+
+        this.#grid = {};
+        for (const d in spaces) {
+          const depth = Number(d);
+          for (const c in spaces[d]) {
+            const col = Number(c);
+
+            this.#grid[depth] = this.#grid[depth] || {};
+            this.#grid[depth][col] = new Space(
+              col, depth,
+              stateOperational,
+              {
+                ...spaces[d][col],
+                onClick: this.#handleSpaceClick.bind(this),
+              },
+            );
+
+            createUnexplored({ depth: depth, col: col + 1 });
+            createUnexplored({ depth: depth + 1, col: col });
+            createUnexplored({ depth: depth - 1, col: col });
+            createUnexplored({ depth: depth, col: col - 1 });
+          }
+        }
+
+        const elems = document.createDocumentFragment();
+        for (const depth in this.#grid) {
+          for (const col in this.#grid[depth]) {
+            this.#grid[depth][col].attach(elems, { minDepth: this.#minDepth, minCol: this.#minCol });
+          }
+        }
+        cam.maintainScroll(() => world.appendChild(elems));
+      }
+
+      canExplore({ depth, col }) {
+        return this.#canExplore({ depth, col }) &&
+          this.#grid[depth][col].canExplore()
+      }
+
+      #canExplore({ depth, col }) {
+        return depth >= this.#minDepth;
+      }
+
+      #handleSpaceClick(spaceClick) {
+        this.#onSpaceClick(spaceClick);
+      }
+
+      explore({ depth, col, card, title, subtitle }) {
+        this.#revealAround({ depth, col });
+        this.#grid[depth][col].explore({ card, title, subtitle });
+      }
+
+      getRect({ depth, col }) {
+        if (!this.#grid[depth]) return undefined;
+        if (!this.#grid[depth][col]) return undefined;
+        let spaceRect = this.#grid[depth][col].getScreenRect();
+        if (!spaceRect) return undefined;
+        let { x: gX, y: gY } = world.getBoundingClientRect();
+
+        console.log(spaceRect, gX, gY)
+        return {
+          x: spaceRect.x - gX,
+          y: spaceRect.y - gY,
+          w: spaceRect.width,
+          h: spaceRect.height,
+        }
+      }
+
+      addUnexplored({ col, depth }) {
+        const space = this.#addUnexploredUnattached({ col, depth });
+        if (!space) {
+          return false
+        }
+
+        space.attach(world, { minDepth: this.#minDepth, minCol: this.#minCol });
+        return true;
+      }
+
+      #revealAround({ col, depth }) {
+        const frag = document.createDocumentFragment();
+        const spaces = [
+          this.#addUnexploredUnattached({ depth: depth, col: col + 1 }),
+          this.#addUnexploredUnattached({ depth: depth + 1, col: col }),
+          this.#addUnexploredUnattached({ depth: depth - 1, col: col }),
+          this.#addUnexploredUnattached({ depth: depth, col: col - 1 }),
+        ].
+          filter(s => s).
+          map(s => s.attach(frag, { minDepth: this.#minDepth, minCol: this.#minCol }));
+        cam.maintainScroll(() => world.appendChild(frag));
+      }
+
+      #addUnexploredUnattached({ col, depth }) {
+        if (!this.#canExplore({ col, depth })) return undefined;
+
+        const dl = depth < (this.#minDepth - 1);
+        const dh = depth > (this.#maxDepth + 1);
+        const cl = col < (this.#minCol - 1);
+        const ch = col > (this.#maxCol + 1);
+        if (dl || cl || dh || ch) {
+          if (dl) this.#minDepth = depth;
+          if (dh) this.#maxDepth = depth;
+          if (cl) this.#minCol = col;
+          if (ch) this.#maxCol = col;
+          this.#syncWorld();
+        }
+
+        this.#grid[depth] = this.#grid[depth] || {};
+
+        if (this.#grid[depth][col] !== undefined) return undefined
+
+        const space = new Space(
+          col, depth,
+          stateUnexplored,
+          {
+            onClick: this.#handleSpaceClick.bind(this),
+          },
+        );
+        this.#grid[depth][col] = space;
+
+        return space;
+      }
+
+      static #calcBoundaries(spaces) {
+        return Object.keys(spaces).
+          reduce(
+            (
+              { minCol, maxCol, minDepth, maxDepth },
+              row,
+            ) => {
+              const { cx, cX } = Object.keys(spaces[row]).
+                reduce(
+                  (
+                    { cx, cX },
+                    col,
+                  ) => ({
+                    cx: Math.min(cx, col),
+                    cX: Math.max(cX, col),
+                  }),
+                  { cx: Infinity, cX: -Infinity },
+                );
+              return {
+                minCol: Math.min(minCol, cx),
+                maxCol: Math.max(maxCol, cX),
+                minDepth: Math.min(minDepth, row),
+                maxDepth: Math.max(maxDepth, row),
+              };
+            },
+            {
+              minCol: Infinity, minDepth: Infinity,
+              maxCol: -Infinity, maxDepth: -Infinity
+            },
+          );
+      }
+    }
+
+    class Tracker {
+      #kind;
+      #value;
+      #title;
+      #tooltip;
+      #icon;
+
+      /** @typedef {{
+       *  kind: string,
+       *  title: string,
+       *  tooltip: string,
+       *  icon: string,
+       *  startValue: bigint
+       * }} TrackerConfig */
+      /** @typedef {{"value": bigint}} TrackerSave */
+
+      /** @param {Omit<TrackerConfig, "startValue"> & TrackerSave} params */
+      constructor({ kind, value, title, tooltip, icon }) {
+        this.#kind = kind;
+        this.#value = value;
+        this.#title = title;
+        this.#tooltip = tooltip;
+        this.#icon = icon;
+      }
+
+      #trackerNode;
+      #iconNode;
+      #valueNode;
+
+      attach(root) {
+        const nc = document.importNode(trackerTmpl.content, true);
+        const tracker = nc.querySelector(".tracker");
+
+        tracker.id = this.#kind
+        this.#iconNode = nc.querySelector(".icon");
+        this.#iconNode.textContent = this.#icon;
+
+        this.#valueNode = nc.querySelector(".value");
+        this.#valueNode.textContent = this.#value;
+
+        this.#trackerNode = root.appendChild(nc);
+      }
+
+      inflate() {
+        this.#trackerNode = document.getElementById(this.#kind);
+        console.log(this.#trackerNode)
+        const { x: tX, y: tY } = this.#trackerNode.getBoundingClientRect();
+        const { x: wX, y: wY } = cam.getBoundingClientRect();
+        world.style.setProperty(`--${this.#kind}-x`, String(tX - wX));
+        world.style.setProperty(`--${this.#kind}-y`, String(tY - wY));
+      }
+    }
+
+    class Game {
+      #phases;
+      #turn = 0;
+      /** @type {Record<string, Tracker>} */
+      #trackers = {}
+      /** @type {readonly string[]} */
+      #trackerKinds = [];
+      #grid;
+
+      /** @typedef {{
+       *    trackers: readonly TrackerConfig[]
+       *  }} GameConfig */
+
+      /** @param {{config: GameConfig, save: GameSave}} params */
+      constructor({ config: { trackers }, save }) {
+        this.#trackerKinds = trackers.map(t => t.kind);
+        trackers.forEach(t => this.#trackers[t.kind] = new Tracker({
+          ...t,
+          value: save.trackers[t.kind].value || t.startValue,
+        }));
+        this.#grid = new Grid({
+          spaces: save.grid,
+          onSpaceClick: this.#onSpaceClick.bind(this),
+        });
+        this.#phases = new Phases({ phases });
+      }
+
+      /** @param {Element} root */
+      attach(root) {
+        let trackFrag = document.createDocumentFragment();
+        trackers.forEach(({ kind }) => this.#trackers[kind].attach(trackFrag));
+        trackersNode.appendChild(trackFrag);
+        this.#phases.attach({ root: phasesNode });
+        trackers.forEach(({ kind }) => this.#trackers[kind].inflate());
+      }
+
+      static #phaseExploration = "explore";
+      static #phaseCombat = "combat";
+      static #phaseTrade = "trade";
+      static #phaseBuilding = "build";
+      static #phaseRecruiting = "recruit";
+
+      #onSpaceClick({ depth, col, state }) {
+        switch (this.#phases.phase) {
+          case Game.#phaseExploration:
+            if (!this.#grid.canExplore({ depth, col })) {
+              return
+            }
+
+            const card = pickCard();
+            const didExplore = this.#grid.explore({ depth, col, card });
+
+            const { x: sX, y: sY, w: sW, h: sH } = this.#grid.getRect({ depth, col });
+            const x = sX + sW / 2;
+            const y = sY + sH / 2;
+
+            const spiral = (i, gap = 1) => (t => [gap * t / (2 * Math.PI) * Math.cos(t), gap * t / (2 * Math.PI) * Math.sin(t)])(Math.sqrt(4 * Math.PI * i / gap));
+
+            if (card.suit === "♥️" || card.suit === "♦️") {
+              let setOffs = [];
+              let inc = exploration[card.suit][card.rank];
+              let tracker = "resources";
+              if (card.suit === "♦️") tracker = "funding";
+
+              let totalAppearDelay = Math.max((inc - 1) * 100 - (inc - 1) * 5, 5) + 100;
+              for (let i = 0; i < inc; i++) {
+                let [spx, spy] = spiral(10 * i, 10);
+
+                Particle.spawn({
+                  root: world,
+                  worldX: x + (10 - Math.random() * 20) + spx,
+                  worldY: y + (10 - Math.random() * 20) + spy,
+                  flyTo: { x: `--${tracker}-x`, y: `--${tracker}-y`, delay: `${totalAppearDelay}ms` },
+                  appear: { delay: `${Math.max(i * 100 - i * 5, 5)}ms` },
+                  content: card.suit,
+                });
+              }
+            }
+
+            this.startTrade();
+            return;
+        }
+      }
+
+      startCombat() {
+        this.#setPhase(Game.#phaseCombat);
+      };
+
+      startTrade() {
+        this.#setPhase(Game.#phaseTrade);
+      };
+
+      startBuilding() {
+        this.#setPhase(Game.#phaseBuilding);
+      };
+
+      startRecruiting() {
+        this.#setPhase(Game.#phaseExploration);
+      };
+
+      #setPhase(phase) {
+        this.#phases.setPhase(phase);
+        world.classList.remove(
+          Game.#phaseExploration,
+          Game.#phaseCombat,
+          Game.#phaseTrade,
+          Game.#phaseBuilding,
+          Game.#phaseRecruiting,
+        );
+        world.classList.add(phase);
+      }
+    }
+
+    /** @typedef {{
+     *  trackers: Record<string, TrackerSave>,
+     *  grid: GridSave,
+     * }} GameSave */
+    let save = /** @type {GameSave}*/({
+      "trackers": {},
+      "grid": {
+        '-1': {
+          '-1': {
+            title: "Ship Generator",
+            subtitle: "Provides ⚡25",
+            provides: {
+              "⚡": 25,
+            }
+          },
+          0: {
+            title: "Bridge",
+            subtitle: "Command center of operations",
+            units: {
+              "marines": 25,
+            },
+          },
+          1: {
+            title: "Landing Pad",
+            subtitle: "Hire units",
+          }
+        },
+        0: {
+          0: { title: "Forge", subtitle: "Allows to forge items" },
+          4: { title: "Radio Shack", subtitle: "Sends decent radio equipment" },
+        },
+        1: {
+          0: { title: "Stairwell", subtitle: "Spirals down (or up)" },
+          4: { title: "Caves", subtitle: "Dark'n'moist" },
+        },
+        2: {
+          "-1": { title: "Observer", subtitle: "Observes shit" },
+          0: { title: "Stairwell", subtitle: "Spirals down (or up)" },
+          1: { title: "Miner", subtitle: "Mines shit" },
+          2: { title: "Caves", subtitle: "Dark'n'moist" },
+          3: { title: "Caves", subtitle: "Dark'n'moist" },
+          4: { title: "Caves", subtitle: "Dark'n'moist" },
+        },
+        3: {
+          0: { title: "Stairwell", subtitle: "Spirals down (or up)" },
+        },
+        4: {
+          0: { title: "Stairwell", subtitle: "Spirals down (or up)" },
+        }
+      },
+    });
+
+    console.log(save);
+    const game = new Game({ trackers, save });
+    game.attach();
+  </script>
+</body>
+
+</html>
